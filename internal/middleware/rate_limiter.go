@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -38,7 +39,7 @@ func SensitiveRateLimiter(maxAttempts int, window, blockFor time.Duration, messa
 	}
 
 	return func(c *fiber.Ctx) error {
-		key := c.IP() + ":" + c.Method() + ":" + c.Path()
+		key := rateLimitKey(c)
 		now := time.Now()
 
 		loginRateMu.Lock()
@@ -67,6 +68,24 @@ func SensitiveRateLimiter(maxAttempts int, window, blockFor time.Duration, messa
 
 		return c.Next()
 	}
+}
+
+// c.Body() is cached by Fiber, so inspecting it here does not consume it.
+func rateLimitKey(c *fiber.Ctx) string {
+	identifier := ""
+	var body map[string]json.RawMessage
+	if len(c.Body()) > 0 && json.Unmarshal(c.Body(), &body) == nil {
+		for _, field := range []string{"email", "identifier", "username", "phone"} {
+			var value string
+			if raw, ok := body[field]; ok && json.Unmarshal(raw, &value) == nil {
+				identifier = strings.ToLower(strings.TrimSpace(value))
+				if identifier != "" {
+					break
+				}
+			}
+		}
+	}
+	return strings.Join([]string{c.IP(), c.Method(), c.Path(), identifier}, ":")
 }
 
 func pruneRateBuckets(now time.Time) {

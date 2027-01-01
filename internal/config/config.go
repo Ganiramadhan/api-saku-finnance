@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -27,8 +28,10 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Port string
-	Env  string
+	Port           string
+	Env            string
+	TrustedProxies []string
+	ProxyHeader    string
 }
 
 type DatabaseConfig struct {
@@ -121,8 +124,10 @@ func Load() *Config {
 	jwtTTLHours := mustGetEnvInt("JWT_TTL_HOURS")
 	return &Config{
 		App: AppConfig{
-			Port: mustGetEnv("APP_PORT"),
-			Env:  mustGetEnv("APP_ENV"),
+			Port:           mustGetEnv("APP_PORT"),
+			Env:            mustGetEnv("APP_ENV"),
+			TrustedProxies: splitEnvList(os.Getenv("TRUSTED_PROXIES")),
+			ProxyHeader:    getEnvOrDefault("PROXY_HEADER", "X-Forwarded-For"),
 		},
 		Database: DatabaseConfig{
 			Host:            mustGetEnv("DB_HOST"),
@@ -192,6 +197,16 @@ func Load() *Config {
 			TracesSampleRate: getEnvFloatOrDefault("SENTRY_TRACES_SAMPLE_RATE", 0.05),
 		},
 	}
+}
+
+func splitEnvList(value string) []string {
+	var result []string
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			result = append(result, item)
+		}
+	}
+	return result
 }
 
 func loadEnvFile() {

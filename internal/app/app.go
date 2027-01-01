@@ -16,6 +16,7 @@ import (
 	"github.com/ganiramadhan/starter-go/internal/middleware"
 	aimodule "github.com/ganiramadhan/starter-go/internal/modules/ai"
 	"github.com/ganiramadhan/starter-go/internal/modules/ailog"
+	auditmodule "github.com/ganiramadhan/starter-go/internal/modules/audit"
 	"github.com/ganiramadhan/starter-go/internal/modules/auth"
 	"github.com/ganiramadhan/starter-go/internal/modules/budget"
 	"github.com/ganiramadhan/starter-go/internal/modules/category"
@@ -154,12 +155,15 @@ func (a *App) initStorage() error {
 
 func (a *App) initHTTP() {
 	a.fiber = fiber.New(fiber.Config{
-		AppName:      "SAKU API",
-		BodyLimit:    10 * 1024 * 1024,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 21 * time.Minute,
-		IdleTimeout:  60 * time.Second,
-		ErrorHandler: middleware.ErrorHandler,
+		AppName:                 "SAKU API",
+		BodyLimit:               10 * 1024 * 1024,
+		ReadTimeout:             15 * time.Second,
+		WriteTimeout:            21 * time.Minute,
+		IdleTimeout:             60 * time.Second,
+		ErrorHandler:            middleware.ErrorHandler,
+		TrustedProxies:          a.cfg.App.TrustedProxies,
+		EnableTrustedProxyCheck: len(a.cfg.App.TrustedProxies) > 0,
+		ProxyHeader:             a.cfg.App.ProxyHeader,
 	})
 
 	a.fiber.Use(requestid.New())
@@ -191,6 +195,7 @@ func (a *App) initHTTP() {
 	categoryRepo := category.NewRepository(a.db)
 	txnRepo := transaction.NewRepository(a.db)
 	aiLogRepo := ailog.NewRepository(a.db)
+	auditRepo := auditmodule.NewRepository(a.db)
 	budgetRepo := budget.NewRepository(a.db)
 	goalRepo := savingsgoal.NewRepository(a.db)
 	splitRepo := splitbill.NewRepository(a.db)
@@ -221,6 +226,7 @@ func (a *App) initHTTP() {
 	txnSvc := transaction.NewService(txnRepo, walletRepo, categoryRepo)
 	txnExportSvc := transaction.NewExportService(txnRepo, walletRepo, categoryRepo)
 	aiLogSvc := ailog.NewService(aiLogRepo, a.storage)
+	auditSvc := auditmodule.NewService(auditRepo)
 	budgetSvc := budget.NewService(budgetRepo, walletRepo, categoryRepo)
 	goalSvc := savingsgoal.NewService(goalRepo)
 	splitSvc := splitbill.NewService(splitRepo)
@@ -244,6 +250,7 @@ func (a *App) initHTTP() {
 		Category:     category.NewHandler(categorySvc, a.validator),
 		Transaction:  txnHandler,
 		AILog:        ailog.NewHandler(aiLogSvc, a.validator),
+		Audit:        auditmodule.NewHandler(auditSvc),
 		Budget:       budget.NewHandler(budgetSvc, a.validator),
 		SavingsGoal:  savingsgoal.NewHandler(goalSvc, a.validator),
 		Subscription: subscription.NewHandler(subSvc, a.validator),
