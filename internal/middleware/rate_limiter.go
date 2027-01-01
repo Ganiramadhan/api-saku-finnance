@@ -8,8 +8,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ganiramadhan/starter-go/internal/platform/cache"
 	"github.com/gofiber/fiber/v2"
 )
+
+var sharedRateLimitCache cache.Cache
+
+func SetRateLimitCache(c cache.Cache) { sharedRateLimitCache = c }
 
 type loginRateBucket struct {
 	count    int
@@ -40,6 +45,16 @@ func SensitiveRateLimiter(maxAttempts int, window, blockFor time.Duration, messa
 
 	return func(c *fiber.Ctx) error {
 		key := rateLimitKey(c)
+		if sharedRateLimitCache != nil {
+			blocked, retryAfter, err := sharedRateLimitCache.RateLimit(c.Context(), "saku:ratelimit:"+key, maxAttempts, window, blockFor)
+			if err == nil {
+				if blocked {
+					c.Set("Retry-After", fmt.Sprintf("%.0f", retryAfter.Seconds()))
+					return fiber.NewError(http.StatusTooManyRequests, message)
+				}
+				return c.Next()
+			}
+		}
 		now := time.Now()
 
 		loginRateMu.Lock()

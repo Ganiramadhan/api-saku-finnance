@@ -154,6 +154,7 @@ func (a *App) initStorage() error {
 }
 
 func (a *App) initHTTP() {
+	middleware.SetRateLimitCache(a.cache)
 	a.fiber = fiber.New(fiber.Config{
 		AppName:                 "SAKU API",
 		BodyLimit:               10 * 1024 * 1024,

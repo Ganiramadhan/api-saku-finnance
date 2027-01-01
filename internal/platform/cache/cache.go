@@ -14,6 +14,7 @@ type Cache interface {
 	DeleteByPattern(ctx context.Context, pattern string) error
 	Ping(ctx context.Context) error
 	Close() error
+	RateLimit(ctx context.Context, key string, maxAttempts int, window, blockFor time.Duration) (blocked bool, retryAfter time.Duration, err error)
 }
 
 type Noop struct{}
@@ -23,3 +24,6 @@ func (Noop) Set(context.Context, string, any, time.Duration) error { return nil 
 func (Noop) DeleteByPattern(context.Context, string) error         { return nil }
 func (Noop) Ping(context.Context) error                            { return errors.New("cache disabled") }
 func (Noop) Close() error                                          { return nil }
+func (Noop) RateLimit(context.Context, string, int, time.Duration, time.Duration) (bool, time.Duration, error) {
+	return false, 0, errors.New("cache disabled")
+}

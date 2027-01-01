@@ -22,6 +22,32 @@ type RedisCache struct {
 	client *redis.Client
 }
 
+func (r *RedisCache) RateLimit(ctx context.Context, key string, maxAttempts int, window, blockFor time.Duration) (bool, time.Duration, error) {
+	const script = `
+local blocked_until = redis.call('HGET', KEYS[1], 'blocked_until')
+local now = tonumber(ARGV[1])
+if blocked_until and tonumber(blocked_until) > now then
+  return {1, math.ceil((tonumber(blocked_until) - now) / 1000)}
+end
+local count = redis.call('HINCRBY', KEYS[1], 'count', 1)
+if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
+if count > tonumber(ARGV[3]) then
+  local until = now + tonumber(ARGV[4])
+  redis.call('HSET', KEYS[1], 'blocked_until', until)
+  redis.call('PEXPIRE', KEYS[1], ARGV[4])
+  return {1, math.ceil(tonumber(ARGV[4]) / 1000)}
+end
+return {0, 0}`
+	result, err := r.client.Eval(ctx, script, []string{key}, time.Now().UnixMilli(), window.Milliseconds(), maxAttempts, blockFor.Milliseconds()).Int64Slice()
+	if err != nil {
+		return false, 0, err
+	}
+	if len(result) != 2 || result[0] == 0 {
+		return false, 0, nil
+	}
+	return true, time.Duration(result[1]) * time.Second, nil
+}
+
 func NewRedis(cfg RedisConfig) (*RedisCache, error) {
 	client := redis.NewClient(&redis.Options{
 		Addr:         fmt.Sprintf("%s:%s", cfg.Host, cfg.Port),
