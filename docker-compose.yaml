@@ -7,7 +7,7 @@ services:
       - APP_PORT=${APP_PORT}
       - APP_ENV=${APP_ENV}
       - TRUSTED_PROXIES=${TRUSTED_PROXIES}
-      - PROXY_HEADER=${PROXY_HEADER:-X-Forwarded-For}
+      - PROXY_HEADER=${PROXY_HEADER:-X-Real-IP}
       - CORS_ORIGINS=${CORS_ORIGINS}
       - DB_HOST=${DB_HOST}
       - DB_PORT=${DB_PORT}
