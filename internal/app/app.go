@@ -155,12 +155,15 @@ func (a *App) initStorage() error {
 
 func (a *App) initHTTP() {
 	a.fiber = fiber.New(fiber.Config{
-		AppName:      "SAKU API",
-		BodyLimit:    10 * 1024 * 1024,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 21 * time.Minute,
-		IdleTimeout:  60 * time.Second,
-		ErrorHandler: middleware.ErrorHandler,
+		AppName:                 "SAKU API",
+		BodyLimit:               10 * 1024 * 1024,
+		ReadTimeout:             15 * time.Second,
+		WriteTimeout:            21 * time.Minute,
+		IdleTimeout:             60 * time.Second,
+		ErrorHandler:            middleware.ErrorHandler,
+		TrustedProxies:          a.cfg.App.TrustedProxies,
+		EnableTrustedProxyCheck: len(a.cfg.App.TrustedProxies) > 0,
+		ProxyHeader:             a.cfg.App.ProxyHeader,
 	})
 
 	a.fiber.Use(requestid.New())

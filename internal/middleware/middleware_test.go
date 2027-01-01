@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -180,5 +181,43 @@ func TestErrorHandler_PaymentGatewayUnavailable_DoesNotLeakUnderlyingReason(t *t
 	body := decode(t, resp.Body)
 	if body.Message != domain.ErrPaymentGatewayUnavailable.Error() {
 		t.Fatalf("message = %q, want the clean sentinel message", body.Message)
+	}
+}
+
+func TestSensitiveRateLimiterScopesByClientIPAndIdentifier(t *testing.T) {
+	loginRateMu.Lock()
+	loginRateBuckets = map[string]loginRateBucket{}
+	loginRatePruned = time.Time{}
+	loginRateMu.Unlock()
+
+	app := fiber.New(fiber.Config{ErrorHandler: ErrorHandler, EnableTrustedProxyCheck: true, TrustedProxies: []string{"0.0.0.0"}, ProxyHeader: "X-Forwarded-For"})
+	app.Post("/forgot", SensitiveRateLimiter(1, time.Minute, time.Minute, "limited"), func(c *fiber.Ctx) error { return c.SendStatus(http.StatusOK) })
+	request := func(ip, email string) *http.Response {
+		req := httptest.NewRequest(http.MethodPost, "/forgot", strings.NewReader(`{"email":"`+email+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", ip)
+		req.RemoteAddr = ip + ":1234"
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	if got := request("10.0.0.1", "one@example.com").StatusCode; got != http.StatusOK {
+		t.Fatalf("first request = %d", got)
+	}
+	if got := request("10.0.0.2", "one@example.com").StatusCode; got != http.StatusOK {
+		t.Fatalf("different IP = %d", got)
+	}
+	if got := request("10.0.0.1", "two@example.com").StatusCode; got != http.StatusOK {
+		t.Fatalf("different email = %d", got)
+	}
+	blocked := request("10.0.0.1", "one@example.com")
+	if blocked.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("offending scope = %d", blocked.StatusCode)
+	}
+	if blocked.Header.Get("Retry-After") == "" {
+		t.Fatal("Retry-After missing")
 	}
 }
